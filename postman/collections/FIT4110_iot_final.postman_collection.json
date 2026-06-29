@@ -1,0 +1,204 @@
+{
+  "info": {
+    "name": "FIT4110 IoT Final - Postman/Newman",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{authToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "01 Health",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function(){ pm.response.to.have.status(200); });",
+              "pm.test('service ok', function(){ pm.expect(pm.response.json().status).to.eql('ok'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 List devices",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/devices"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function(){ pm.response.to.have.status(200); });",
+              "pm.test('has registry items', function(){ pm.expect(pm.response.json().items.length).to.be.above(0); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Ingest normal event",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/ingest/test",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"event_id\": \"raw-iot-postman-normal\",\n  \"event_type\": \"iot.environment.sampled\",\n  \"source_service\": \"postman\",\n  \"device_id\": \"esp32-lab-a101\",\n  \"timestamp\": \"2026-06-07T14:30:10+07:00\",\n  \"location\": \"Lab A101\",\n  \"temperature_c\": 31.2,\n  \"humidity_percent\": 68.5,\n  \"motion_detected\": false,\n  \"light_lux\": 420,\n  \"co2_ppm\": 650,\n  \"smoke_ppm\": 0.02,\n  \"battery_percent\": 87,\n  \"scenario_hint_for_teacher\": \"normal\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function(){ pm.response.to.have.status(200); });",
+              "const body=pm.response.json();",
+              "pm.test('normal classified', function(){ pm.expect(body.status).to.eql('normal'); pm.expect(body.alert_level).to.eql('none'); });",
+              "pm.collectionVariables.set('lastEventId', body.event_id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Ingest danger event",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/ingest/test",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"event_id\": \"raw-iot-postman-danger\",\n  \"event_type\": \"iot.environment.sampled\",\n  \"source_service\": \"postman\",\n  \"device_id\": \"esp32-lab-a101\",\n  \"timestamp\": \"2026-06-07T14:30:10+07:00\",\n  \"location\": \"Lab A101\",\n  \"temperature_c\": 42.1,\n  \"humidity_percent\": 68.5,\n  \"motion_detected\": false,\n  \"light_lux\": 420,\n  \"co2_ppm\": 650,\n  \"smoke_ppm\": 0.02,\n  \"battery_percent\": 87,\n  \"scenario_hint_for_teacher\": \"normal\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function(){ pm.response.to.have.status(200); });",
+              "const body=pm.response.json();",
+              "pm.test('danger classified from temperature not scenario_hint', function(){ pm.expect(body.status).to.eql('danger'); pm.expect(body.reason).to.eql('temperature_too_high'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Ingest unknown device",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/ingest/test",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"event_id\": \"raw-iot-postman-unknown\",\n  \"event_type\": \"iot.environment.sampled\",\n  \"source_service\": \"postman\",\n  \"device_id\": \"esp32-unknown-01\",\n  \"timestamp\": \"2026-06-07T14:30:10+07:00\",\n  \"location\": \"Unknown Area\",\n  \"temperature_c\": 31.2,\n  \"humidity_percent\": 68.5,\n  \"motion_detected\": false,\n  \"light_lux\": 420,\n  \"co2_ppm\": 650,\n  \"smoke_ppm\": 0.02,\n  \"battery_percent\": 87,\n  \"scenario_hint_for_teacher\": \"normal\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function(){ pm.response.to.have.status(200); });",
+              "const body=pm.response.json();",
+              "pm.test('invalid device', function(){ pm.expect(body.status).to.eql('invalid_device'); pm.expect(body.alert_level).to.eql('high'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Latest events",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/events/latest?limit=10"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function(){ pm.response.to.have.status(200); });",
+              "pm.test('items is array', function(){ pm.expect(pm.response.json().items).to.be.an('array'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Unauthorized negative",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/events/latest",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "wrong-token",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 401', function(){ pm.response.to.have.status(401); });",
+              "pm.test('problem details', function(){ pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); });"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "lastEventId",
+      "value": ""
+    }
+  ]
+}

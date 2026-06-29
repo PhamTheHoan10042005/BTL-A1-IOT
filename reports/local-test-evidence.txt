@@ -1,0 +1,9 @@
+Local FastAPI TestClient evidence
+
+GET /health -> 200
+GET /devices -> 200, loaded 5 devices from device_registry.csv
+POST /ingest/test with temperature_c=42.1 and scenario_hint_for_teacher=normal -> 200
+Expected classification: status=danger, alert_level=high, reason=temperature_too_high
+GET /events/latest -> 200, event persisted and returned
+
+Note: MQTT HiveMQ runtime evidence must be generated on the student's machine after filling .env with the real MQTT password.

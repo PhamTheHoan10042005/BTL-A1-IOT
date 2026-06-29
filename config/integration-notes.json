@@ -1,0 +1,12 @@
+{
+  "mqtt": {
+    "input_topic": "smart-campus/raw/iot/environment",
+    "output_topic": "smart-campus/events/sensor",
+    "note": "Core Business and Analytics should subscribe the output topic. Do not commit real MQTT password."
+  },
+  "optional_http_forward": {
+    "enabled_by_env": "FORWARD_HTTP_ENABLED=true",
+    "core_env": "CORE_ENDPOINT_URL",
+    "analytics_env": "ANALYTICS_ENDPOINT_URL"
+  }
+}

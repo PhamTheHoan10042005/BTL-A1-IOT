@@ -1,0 +1,416 @@
+openapi: 3.1.0
+info:
+  title: FIT4110 Final - IoT Ingestion Contract
+  version: 1.0.0
+  description: |
+    Contract cho service IoT Ingestion: nhận raw data, validate, normalize, classify,
+    lưu processed event và publish sang Core Business + Analytics qua MQTT topic
+    smart-campus/events/sensor.
+servers:
+  - url: http://localhost:8000
+    description: Docker Compose/local API
+  - url: http://localhost:4010
+    description: Prism mock server
+tags:
+  - name: system
+  - name: ingestion
+  - name: events
+  - name: devices
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      tags: [system]
+      operationId: getHealth
+      summary: Kiểm tra service readiness
+      security: []
+      responses:
+        "200":
+          description: Service đang chạy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+              examples:
+                ok:
+                  value:
+                    status: ok
+                    service: iot-ingestion
+                    version: 1.0.0
+                    db_ready: true
+                    mqtt_enabled: true
+                    input_topic: smart-campus/raw/iot/environment
+                    output_topic: smart-campus/events/sensor
+  /devices:
+    get:
+      tags: [devices]
+      operationId: listDevices
+      summary: Danh sách thiết bị hợp lệ từ device_registry.csv
+      responses:
+        "200":
+          description: Registry thiết bị
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DeviceInfo"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /ingest/test:
+    post:
+      tags: [ingestion]
+      operationId: ingestRawEventForTest
+      summary: Nhận một raw event để test xử lý end-to-end
+      description: |
+        Endpoint này dùng cho Postman/Newman và demo khi chưa có MQTT simulator.
+        Logic xử lý giống worker MQTT: validate schema, đọc registry, classify,
+        lưu DB và tùy cấu hình forward HTTP sang Core/Analytics.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RawSensorEvent"
+            examples:
+              normal:
+                value:
+                  event_id: raw-iot-abc123
+                  event_type: iot.environment.sampled
+                  source_service: pi-iot-simulator
+                  device_id: esp32-lab-a101
+                  timestamp: "2026-06-07T14:30:10+07:00"
+                  location: Lab A101
+                  temperature_c: 31.2
+                  humidity_percent: 68.5
+                  motion_detected: false
+                  light_lux: 420
+                  co2_ppm: 650
+                  smoke_ppm: 0.02
+                  battery_percent: 87
+                  scenario_hint_for_teacher: normal
+              danger:
+                value:
+                  event_id: raw-iot-def456
+                  event_type: iot.environment.sampled
+                  source_service: pi-iot-simulator
+                  device_id: esp32-lab-a101
+                  timestamp: "2026-06-07T14:30:16+07:00"
+                  location: Lab A101
+                  temperature_c: 42.1
+                  humidity_percent: 71.2
+                  motion_detected: true
+                  light_lux: 390
+                  co2_ppm: 710
+                  smoke_ppm: 0.03
+                  battery_percent: 86
+                  scenario_hint_for_teacher: high_temperature
+      responses:
+        "200":
+          description: Event đã xử lý
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProcessedSensorEvent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          description: Raw event không hợp lệ
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /events/latest:
+    get:
+      tags: [events]
+      operationId: getLatestProcessedEvents
+      summary: Lấy processed events mới nhất
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: device_id
+          in: query
+          required: false
+          schema:
+            type: [string, "null"]
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: [string, "null"]
+            enum: [normal, warning, danger, sensor_error, invalid_device, null]
+      responses:
+        "200":
+          description: Danh sách event
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ProcessedSensorEvent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /events/{event_id}:
+    get:
+      tags: [events]
+      operationId: getProcessedEventById
+      summary: Lấy chi tiết một processed event
+      parameters:
+        - name: event_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^sensor-event-[a-f0-9]{12}$"
+      responses:
+        "200":
+          description: Chi tiết event
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProcessedSensorEvent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Không tìm thấy event
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: token
+  responses:
+    Unauthorized:
+      description: Thiếu hoặc sai token
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+          examples:
+            unauthorized:
+              value:
+                type: https://smart-campus.local/problems/unauthorized
+                title: Unauthorized
+                status: 401
+                detail: Missing or invalid bearer token
+                instance: /ingest/test
+  schemas:
+    DeviceInfo:
+      type: object
+      required: [device_id, device_type, location, room, status]
+      properties:
+        device_id:
+          type: string
+          example: esp32-lab-a101
+        device_type:
+          type: string
+          example: environment_sensor
+        location:
+          type: string
+          example: Lab A101
+        room:
+          type: string
+          example: A101
+        status:
+          type: string
+          example: active
+    RawSensorEvent:
+      type: object
+      required: [event_id, event_type, timestamp, device_id, temperature_c, humidity_percent, motion_detected]
+      properties:
+        event_id:
+          type: string
+          example: raw-iot-abc123
+        event_type:
+          type: string
+          const: iot.environment.sampled
+        source_service:
+          type: [string, "null"]
+          example: pi-iot-simulator
+        device_id:
+          type: string
+          example: esp32-lab-a101
+        timestamp:
+          type: string
+          format: date-time
+        location:
+          type: [string, "null"]
+          example: Lab A101
+        temperature_c:
+          type: [number, "null"]
+          example: 31.2
+        humidity_percent:
+          type: [number, "null"]
+          example: 68.5
+        motion_detected:
+          type: boolean
+          example: false
+        light_lux:
+          type: [number, "null"]
+          example: 420
+        co2_ppm:
+          type: [number, "null"]
+          example: 650
+        smoke_ppm:
+          type: [number, "null"]
+          example: 0.02
+        battery_percent:
+          type: [number, "null"]
+          example: 87
+        scenario_hint_for_teacher:
+          type: [string, "null"]
+          description: Chỉ dùng để debug/giảng viên chấm, service không dùng field này để classify.
+    ProcessedSensorEvent:
+      oneOf:
+        - $ref: "#/components/schemas/NormalSensorEvent"
+        - $ref: "#/components/schemas/WarningSensorEvent"
+        - $ref: "#/components/schemas/DangerSensorEvent"
+        - $ref: "#/components/schemas/SensorErrorEvent"
+        - $ref: "#/components/schemas/InvalidDeviceEvent"
+      discriminator:
+        propertyName: status
+        mapping:
+          normal: "#/components/schemas/NormalSensorEvent"
+          warning: "#/components/schemas/WarningSensorEvent"
+          danger: "#/components/schemas/DangerSensorEvent"
+          sensor_error: "#/components/schemas/SensorErrorEvent"
+          invalid_device: "#/components/schemas/InvalidDeviceEvent"
+    ProcessedSensorEventBase:
+      type: object
+      required:
+        [event_id, event_type, source_service, timestamp, raw_event_id, device_id, location,
+         temperature_c, humidity_percent, motion_detected, light_lux, co2_ppm, smoke_ppm,
+         battery_percent, status, alert_level, reason]
+      properties:
+        event_id:
+          type: string
+          example: sensor-event-3fa85f64ab12
+        event_type:
+          type: string
+          const: sensor.reading.processed
+        source_service:
+          type: string
+          example: team-iot
+        timestamp:
+          type: string
+          format: date-time
+        raw_event_id:
+          type: string
+        device_id:
+          type: string
+        location:
+          type: string
+        temperature_c:
+          type: [number, "null"]
+        humidity_percent:
+          type: [number, "null"]
+        motion_detected:
+          type: boolean
+        light_lux:
+          type: [number, "null"]
+        co2_ppm:
+          type: [number, "null"]
+        smoke_ppm:
+          type: [number, "null"]
+        battery_percent:
+          type: [number, "null"]
+        status:
+          type: string
+        alert_level:
+          type: string
+        reason:
+          type: string
+    NormalSensorEvent:
+      allOf:
+        - $ref: "#/components/schemas/ProcessedSensorEventBase"
+        - type: object
+          properties:
+            status: { const: normal }
+            alert_level: { const: none }
+            reason: { const: environment_normal }
+    WarningSensorEvent:
+      allOf:
+        - $ref: "#/components/schemas/ProcessedSensorEventBase"
+        - type: object
+          properties:
+            status: { const: warning }
+            alert_level: { const: medium }
+    DangerSensorEvent:
+      allOf:
+        - $ref: "#/components/schemas/ProcessedSensorEventBase"
+        - type: object
+          properties:
+            status: { const: danger }
+            alert_level: { const: high }
+    SensorErrorEvent:
+      allOf:
+        - $ref: "#/components/schemas/ProcessedSensorEventBase"
+        - type: object
+          properties:
+            status: { const: sensor_error }
+            alert_level: { const: medium }
+            reason: { const: missing_sensor_value }
+    InvalidDeviceEvent:
+      allOf:
+        - $ref: "#/components/schemas/ProcessedSensorEventBase"
+        - type: object
+          properties:
+            status: { const: invalid_device }
+            alert_level: { const: high }
+            reason: { const: device_not_registered }
+    HealthResponse:
+      type: object
+      required: [status, service, version, db_ready, mqtt_enabled, input_topic, output_topic]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        service:
+          type: string
+        version:
+          type: string
+        db_ready:
+          type: boolean
+        mqtt_enabled:
+          type: boolean
+        input_topic:
+          type: string
+        output_topic:
+          type: string
+    ProblemDetails:
+      type: object
+      required: [type, title, status, detail]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: [string, "null"]
+        errors:
+          type: [object, "null"]

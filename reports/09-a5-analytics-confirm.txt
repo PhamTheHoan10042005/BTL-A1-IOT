@@ -1,0 +1,11 @@
+Phản hồi từ Nhóm A5 - Analytics về tích hợp với A1 IoT Ingestion
+
+Nhóm A5 - Analytics đã nhận được thông tin về nhóm đã publish lên topic smart-campus/events/sensor.
+
+Trạng thái kết nối: Hệ thống đã kết nối ổn định tới Cloud Broker và đang lắng nghe liên tục topic smart-campus/events/sensor.
+
+Xác nhận dữ liệu: Nhóm A5 đã kiểm tra log hệ thống và ghi nhận các bản ghi dữ liệu có chứa thông tin cảnh báo (warning, danger).
+
+Hiển thị trên hệ thống: Dữ liệu từ các cảm biến đã được lưu trữ vào mảng iot_readings và các cảnh báo nguy hiểm đã được tự động thêm vào alert_events. Có thể kiểm tra kết quả tổng hợp trên Dashboard của nhóm A5.
+
+Nhóm A5 đã hoàn toàn sẵn sàng để xử lý các dữ liệu từ phía A1. Dữ liệu IoT tiếp tục gửi về topic: smart-campus/events/sensor.
